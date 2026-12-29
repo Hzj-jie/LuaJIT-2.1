@@ -10,7 +10,7 @@ This repository is a fork of **LuaJIT 2.1** (`v2.1`, based on `b82d612f`) carryi
   - **`ffi.libc`** (`ffi.libc.patch`): passes `LJ_LIBC_NAME` via `TARGET_XCFLAGS` and exposes it as `ffi.libc`.
 - **RISC-V 64 (`RV64GC`) Linux support** (from [PLCT Lab / LuaJIT PR #1267](https://github.com/plctlab/LuaJIT/tree/v2.1-riscv64-pr), commit `29fbd67b`, 21 commits based on `1edc3e52b`):
   - Adds RV64GC Linux interpreter VM, JIT compiler, DynASM assembler, FFI calling convention and callbacks, GDBJIT, bytecode listing, and disassembler (`src/jit/dis_riscv.lua`, `src/jit/dis_riscv64.lua`).
-  - Baseline static code targets RV64GC (RVA20); optional extensions (`Zba`, `Zbb`, `Zicond`, `Zfa`, `XThead`) are probed at runtime via `riscv_hwprobe`.
+  - Baseline static code targets RV64GC (RVA20); `Zba`, `Zbb`, `Zicond`, and `Zfa` are probed at runtime via `riscv_hwprobe`, while `XThead` is compile-time only.
 
 ## Building
 
