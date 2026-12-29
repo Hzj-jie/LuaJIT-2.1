@@ -768,6 +768,7 @@ LJLIB_CF(ffi_abi)	LJLIB_REC(.)
   return 1;
 }
 
+LJLIB_PUSH(top-8) LJLIB_SET(libc)
 LJLIB_PUSH(top-7) LJLIB_SET(!)  /* Store reference to miscmap table. */
 
 LJLIB_CF(ffi_metatype)
@@ -840,6 +841,7 @@ static void ffi_register_module(lua_State *L)
 LUALIB_API int luaopen_ffi(lua_State *L)
 {
   CTState *cts = lj_ctype_init(L);
+  lua_pushliteral(L, LJ_LIBC_NAME);
   settabV(L, L->top++, (cts->miscmap = lj_tab_new(L, 0, 1)));
   LJ_LIB_REG(L, NULL, ffi_meta);
   /* NOBARRIER: basemt is a GC root. */
