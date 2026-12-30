@@ -2298,7 +2298,7 @@ static Reg asm_setup_call_slots(ASMState *as, IRIns *ir, const CCallInfo *ci)
 	}
       } else if (irt_isnum(IR(args[i])->t)) {
 	ngpr &= ~1;
-	if (ngpr > 0) ngpr -= 2; else nslots += 2;
+	if (ngpr > 0) ngpr -= 2; else nslots = (nslots + 3) & ~1;
       } else {
 	if (ngpr > 0) ngpr--; else nslots++;
       }
