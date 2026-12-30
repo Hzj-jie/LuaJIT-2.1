@@ -1140,6 +1140,8 @@ static TRef crec_call_args(jit_State *J, RecordFFData *rd,
     ngpr = 2;
 #elif LJ_TARGET_ARM64 && LJ_TARGET_OSX
   int ngpr = CCALL_NARG_GPR;
+#elif LJ_TARGET_RISCV64
+  int isva = 0;
 #endif
 
   /* Skip initial attributes. */
@@ -1168,6 +1170,13 @@ static TRef crec_call_args(jit_State *J, RecordFFData *rd,
 #if LJ_TARGET_ARM64 && LJ_TARGET_OSX
       if (ngpr >= 0) {
 	ngpr = -1;
+	args[n++] = TREF_NIL;  /* Marker for start of varargs. */
+	if (n >= CCI_NARGS_MAX)
+	  lj_trace_err(J, LJ_TRERR_NYICALL);
+      }
+#elif LJ_TARGET_RISCV64
+      if (!isva) {
+	isva = 1;
 	args[n++] = TREF_NIL;  /* Marker for start of varargs. */
 	if (n >= CCI_NARGS_MAX)
 	  lj_trace_err(J, LJ_TRERR_NYICALL);

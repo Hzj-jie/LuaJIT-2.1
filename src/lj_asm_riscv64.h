@@ -328,32 +328,35 @@ static void asm_gencall(ASMState *as, const CCallInfo *ci, IRRef *args)
     if (ref) {
       if (irt_isfp(ir->t)) {
         if (fpr <= REGARG_LASTFPR) {
-	  lj_assertA(rset_test(as->freeset, fpr),
-	             "reg %d not free", fpr);  /* Must have been evicted. */
+          lj_assertA(rset_test(as->freeset, fpr),
+                     "reg %d not free", fpr);  /* Must have been evicted. */
           ra_leftov(as, fpr, ref);
-	  fpr++; if(ci->flags & CCI_VARARG) gpr++;
-	} else if (!(ci->flags & CCI_VARARG) && gpr <= REGARG_LASTGPR) {
-	  lj_assertA(rset_test(as->freeset, gpr),
-	             "reg %d not free", gpr);  /* Must have been evicted. */
-          ra_leftov(as, gpr, ref);
-	  gpr++;
-	} else {
-	  Reg r = ra_alloc1(as, ref, RSET_FPR);
-	  emit_spstore(as, ir, r, ofs);
-	  ofs += 8;
-	}
+          fpr++;
+        } else if (gpr <= REGARG_LASTGPR) {
+          lj_assertA(rset_test(as->freeset, gpr),
+                     "reg %d not free", gpr);  /* Must have been evicted. */
+          Reg rf = ra_alloc1(as, ref, RSET_FPR);
+          emit_ds(as, irt_isnum(ir->t) ? RISCVI_FMV_X_D : RISCVI_FMV_X_W,
+                  gpr++, rf);
+        } else {
+          Reg r = ra_alloc1(as, ref, RSET_FPR);
+          emit_spstore(as, ir, r, ofs);
+          ofs += 8;
+        }
       } else {
         if (gpr <= REGARG_LASTGPR) {
-	  lj_assertA(rset_test(as->freeset, gpr),
-	             "reg %d not free", gpr);  /* Must have been evicted. */
+          lj_assertA(rset_test(as->freeset, gpr),
+                     "reg %d not free", gpr);  /* Must have been evicted. */
           ra_leftov(as, gpr, ref);
-	  gpr++; if(ci->flags & CCI_VARARG) fpr++;
-	} else {
-	  Reg r = ra_alloc1z(as, ref, RSET_GPR);
-	  emit_spstore(as, ir, r, ofs);
-	  ofs += 8;
-	}
+          gpr++;
+        } else {
+          Reg r = ra_alloc1z(as, ref, RSET_GPR);
+          emit_spstore(as, ir, r, ofs);
+          ofs += 8;
+        }
       }
+    } else if ((ci->flags & CCI_VARARG)) {
+      fpr = REGARG_LASTFPR + 1;
     }
   }
 }
@@ -1981,15 +1984,16 @@ static Reg asm_setup_call_slots(ASMState *as, IRIns *ir, const CCallInfo *ci)
   int nslots = 0, ngpr = REGARG_NUMGPR, nfpr = REGARG_NUMFPR;
   asm_collectargs(as, ir, ci, args);
   for (i = 0; i < nargs; i++) {
-    if (args[i] && irt_isfp(IR(args[i])->t)) {
-      if (nfpr > 0) {
-        nfpr--; if(ci->flags & CCI_VARARG) ngpr--;
-      } else if (!(ci->flags & CCI_VARARG) && ngpr > 0) ngpr--;
+    if (!args[i]) {
+      if ((ci->flags & CCI_VARARG))
+        nfpr = 0;
+    } else if (irt_isfp(IR(args[i])->t)) {
+      if (nfpr > 0) nfpr--;
+      else if (ngpr > 0) ngpr--;
       else nslots += 2;
     } else {
-      if (ngpr > 0) {
-        ngpr--; if(ci->flags & CCI_VARARG) nfpr--;
-      } else nslots += 2;
+      if (ngpr > 0) ngpr--;
+      else nslots += 2;
     }
   }
   if (nslots > as->evenspill)  /* Leave room for args in stack slots. */
