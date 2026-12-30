@@ -501,7 +501,7 @@ static void emit_call(ASMState *as, void *target, int needcfa)
   if (checki21(delta)) {
     *--p = RISCVI_NOP;
     *--p = RISCVI_JAL | RISCVF_D(RID_RA) | RISCVF_IMMJ(delta);
-  } else if (checki32(delta)) {
+  } else if (checki32auipc(delta)) {
     *--p = RISCVI_JALR | RISCVF_D(RID_RA) | RISCVF_S1(RID_TMP) | RISCVF_IMMI(RISCVF_LO(delta));
     *--p = RISCVI_AUIPC | RISCVF_D(RID_TMP) | RISCVF_IMMU(RISCVF_HI(delta));
     needcfa = 1;
