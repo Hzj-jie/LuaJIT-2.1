@@ -83,6 +83,7 @@ static MCode *asm_sparejump_use(MCode *mcarea, MCode *target)
   while (slot--) {
     mxp -= 2;
     ptrdiff_t delta = (char *)target - (char *)mxp;
+    lj_assertX(checki32auipc(delta), "spare jump target out of range");
     tauipc = RISCVI_AUIPC | RISCVF_D(RID_TMP) | RISCVF_IMMU(RISCVF_HI(delta)),
     tjalr = RISCVI_JALR | RISCVF_S1(RID_TMP) | RISCVF_IMMI(RISCVF_LO(delta));
     if (mxp[0] == tauipc && mxp[1] == tjalr) {
@@ -2008,6 +2009,7 @@ static void asm_setup_target(ASMState *as)
 void lj_asm_patchexit(jit_State *J, GCtrace *T, ExitNo exitno, MCode *target)
 {
   MCode *p = T->mcode;
+  MCode *pstart = p;
   MCode *pe = (MCode *)((char *)p + T->szmcode);
   MCode *px = exitstub_trace_addr(T, exitno);
   MCode *cstart = NULL;
@@ -2015,35 +2017,35 @@ void lj_asm_patchexit(jit_State *J, GCtrace *T, ExitNo exitno, MCode *target)
 
   for (; p < pe; p++) {
     /* Look for exitstub branch, replace with branch to target. */
-    ptrdiff_t odelta = (char *)px - (char *)(p+1),
-              ndelta = (char *)target - (char *)(p+1);
-    if ((((p[0] ^ RISCVF_IMMB(8)) & 0xfe000f80u) == 0 &&
-         ((p[0] & 0x0000007fu) == 0x63u) &&
-         ((p[1] ^ RISCVF_IMMJ(odelta)) & 0xfffff000u) == 0 &&
-         ((p[1] & 0x0000007fu) == 0x6fu) && p[-1] != RISCV_NOPATCH_GC_CHECK) ||
-        (((p[1] ^ RISCVF_IMMJ(odelta)) & 0xfffff000u) == 0 &&
-         ((p[1] & 0x0000007fu) == 0x6fu) && p[0] != RISCV_NOPATCH_GC_CHECK)) {
-      lj_assertJ(checki32(ndelta), "branch target out of range");
+    ptrdiff_t odelta = (char *)px - (char *)p;
+    if (checki21(odelta) && *p == (RISCVI_JAL | RISCVF_IMMJ(odelta))) {
+      if (p >= pstart + 2 &&
+          p[-2] == RISCV_NOPATCH_GC_CHECK &&
+          (p[-1] & 0x0000007fu) == 0x63u &&
+          ((p[-1] ^ RISCVF_IMMB(8)) & 0xfe000f80u) == 0)
+        continue;
+      ptrdiff_t ndelta = (char *)target - (char *)p;
+      lj_assertJ(checki32auipc(ndelta), "branch target out of range");
       /* Patch jump, if within range. */
-	    patchbranch:
+    patchbranch:
       if (checki21(ndelta)) { /* Patch jump */
-  p[1] = RISCVI_JAL | RISCVF_IMMJ(ndelta);
-  if (!cstart) cstart = p + 1;
+        *p = RISCVI_JAL | RISCVF_IMMJ(ndelta);
+        if (!cstart) cstart = p;
       } else {  /* Branch out of range. Use spare jump slot in mcarea. */
-  MCode *mcjump = asm_sparejump_use(mcarea, target);
-  if (mcjump) {
-	  lj_mcode_sync(mcjump, mcjump+2);
-    ndelta = (char *)mcjump - (char *)(p+1);
-    if (checki21(ndelta)) {
-      goto patchbranch;
-    } else {
-      lj_assertJ(0, "spare jump out of range: -Osizemcode too big");
-    }
-  }
-	/* Ignore jump slot overflow. Child trace is simply not attached. */
+        MCode *mcjump = asm_sparejump_use(mcarea, target);
+        if (mcjump) {
+          lj_mcode_sync(mcjump, mcjump+2);
+          ndelta = (char *)mcjump - (char *)p;
+          if (checki21(ndelta)) {
+            goto patchbranch;
+          } else {
+            lj_assertJ(0, "spare jump out of range: -Osizemcode too big");
+          }
+        }
+        /* Ignore jump slot overflow. Child trace is simply not attached. */
       }
     }
   }
-  if (cstart) lj_mcode_sync(cstart, px+1);
+  if (cstart) lj_mcode_sync(cstart, pe);
   lj_mcode_patch(J, mcarea, 1);
 }
